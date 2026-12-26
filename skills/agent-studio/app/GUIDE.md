@@ -34,6 +34,13 @@ Agent, orchestrator, then you if the department requires it (tab Rules), then a 
 2. Create `data/config.json` with your own Tailscale login: `{ "allowedUser": "name@example.com" }`. Everybody else is refused.
 3. Open the address that `tailscale serve status` shows.
 
+Without Tailscale, on a home network you trust:
+1. Put a random key of at least 20 letters or digits in `data/config.json`: `{ "lanKey": "..." }`, and restart the studio.
+2. Let the port through the firewall for private networks only.
+3. On the other device, open the address with the key that the studio prints when it starts. It is needed once per browser.
+
+This is plain http, so others on the same network could read the traffic. Use it only at home, and never forward the port in the router.
+
 Never use `tailscale funnel` or another public tunnel: whoever reaches the page can start agents on this computer.
 
 ## Test bench

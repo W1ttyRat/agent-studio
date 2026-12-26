@@ -132,11 +132,28 @@ try {
   assert.equal(await (await fetch(`http://localhost:${PORT}/shot?id=${t.id}&n=0`)).text(), 'picture')
   assert.equal((await fetch(`http://localhost:${PORT}/shot?id=${t.id}&n=constructor`)).status, 404)
   assert.equal(state().slot, null); assert.ok(!fs.existsSync(path.join(data, 'bench.lock')))
+  const lanKey = 'k'.repeat(24), lan = Object.values(os.networkInterfaces()).flat().find(x => x.family === 'IPv4' && !x.internal)?.address
+  if (lan) await assert.rejects(fetch(`http://${lan}:${PORT}/`)) // closed without a key
   // a crash in the middle of a test: the scripts go back at the next start
   server.kill(); await new Promise(r => setTimeout(r, 500))
   fs.writeFileSync(path.join(data, 'state.json'), JSON.stringify({ ...state(), slot: { id: t.id, dir: t.dir, objects: 7 } }))
+  fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify({ lanKey }))
   server = start()
   await until('given back', s => s.slot === null && fs.readFileSync(jobs, 'utf8').endsWith('restore wait\n'))
+  // the local network: only with the key, also when the request claims to come from this PC
+  if (lan) {
+    const get = (p, headers = {}) => new Promise((ok, no) => http.get({ host: lan, port: PORT, path: p, headers }, r => { r.resume(); ok(r) }).on('error', no))
+    const cookie = 'studio=' + lanKey
+    assert.equal((await get('/')).statusCode, 403)
+    assert.equal((await get('/', { host: 'localhost:' + PORT })).statusCode, 403)
+    assert.equal((await get('/?key=wrong')).statusCode, 403)
+    assert.equal((await get('/', { cookie: 'studio=wrong' })).statusCode, 403)
+    const entered = await get('/?key=' + lanKey)
+    assert.equal(entered.statusCode, 302); assert.ok(entered.headers['set-cookie'][0].startsWith(cookie + '; HttpOnly'))
+    assert.equal((await get('/', { cookie })).statusCode, 200)
+    assert.equal(await call('ideas', {}, { host: 'evil.example', cookie }), 403)
+    assert.equal((await get('/', { cookie, origin: 'http://evil.example' })).statusCode, 403)
+  } else console.log('No network: the local network part was skipped')
   // another program holds the state file for a while: the studio keeps running and saves later
   if (process.platform === 'win32') {
     const lock = spawn('powershell', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${path.join(data, 'state.json')}','Open','Read','None'); 'held'; Start-Sleep 2; $f.Close()`])
