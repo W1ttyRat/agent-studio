@@ -2,5 +2,6 @@
   "name": "agent-studio",
   "version": "0.1.0",
   "description": "A local 3D office where you manage Claude agents: departments, an orchestrator that reviews first, your own review desk and rules learned from your decisions.",
-  "author": { "name": "W1ttyRat" }
+  "author": { "name": "W1ttyRat" },
+  "license": "MIT"
 }

@@ -57,3 +57,7 @@ All settings are in [GUIDE.md](skills/agent-studio/app/GUIDE.md). Test with `npm
 ## Safety
 
 Agents edit files and run the commands you list in `checks`. The site listens on your own computer only. Do not put it behind a public tunnel. The guide explains private access from your other devices.
+
+## License
+
+[MIT](LICENSE)
