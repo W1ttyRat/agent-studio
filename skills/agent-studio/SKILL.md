@@ -31,4 +31,4 @@ The app is in `app/` next to this file. `create.mjs` copies it into a folder of 
 - Set `ownerReview: true` for everything that is a matter of taste and for everything the public will see.
 - Rules are short and lasting. Preferences learned later come through the site, where the owner accepts them.
 - A `bench` is only for a tool that a single task can use at a time, such as an open game editor or a phone on a cable. Leave it out otherwise.
-- The site can start agents that run commands. It listens on this computer only. For other devices use Tailscale as in `GUIDE.md`, never a public tunnel.
+- The site can start agents that run commands. It listens on this computer only, unless `lanKey` is set. For other devices use Tailscale or the key as in `GUIDE.md`, never a public tunnel.

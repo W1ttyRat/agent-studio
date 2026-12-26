@@ -3,6 +3,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { spawn, spawnSync, execFile, execFileSync } from 'node:child_process'
 
 const HERE = import.meta.dirname
@@ -523,12 +524,19 @@ const actions = {
 }
 
 // ---- web ----
-// The site can start agents, so it answers only this PC and the one Tailscale user named in data/config.json.
+// The site can start agents, so it answers only this PC, the one Tailscale user and the holders of lanKey named in data/config.json.
+const config = () => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf8')) } catch { return {} } }
+const LAN_KEY = String(config().lanKey || '')
+if (LAN_KEY && !/^[\w-]{20,}$/.test(LAN_KEY)) { console.error('data/config.json: lanKey needs at least 20 letters or digits.'); process.exit(1) }
+const hash = s => createHash('sha256').update(String(s)).digest()
+const keyFits = key => !!LAN_KEY && timingSafeEqual(hash(key), hash(LAN_KEY))
+const isLocal = req => /^(::ffff:)?127\./.test(req.socket.remoteAddress || '')
 function allowed(req) {
   const host = String(req.headers.host || ''), login = req.headers['tailscale-user-login']
-  if (login || req.headers['x-forwarded-for'] || !['localhost:' + PORT, '127.0.0.1:' + PORT].includes(host)) {
-    let user
-    try { user = JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf8')).allowedUser } catch {}
+  if (!isLocal(req)) {
+    if (!keyFits(/(?:^|;\s*)studio=([\w-]+)/.exec(req.headers.cookie || '')?.[1])) return false
+  } else if (login || req.headers['x-forwarded-for'] || !['localhost:' + PORT, '127.0.0.1:' + PORT].includes(host)) {
+    const user = config().allowedUser
     if (!user || !host.endsWith('.ts.net') || login !== user) return false
   }
   return !req.headers.origin || new URL(req.headers.origin).host === host
@@ -537,8 +545,12 @@ const FILES = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/ja
 const server = http.createServer(async (req, res) => {
   const reply = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type + '; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' }); res.end(type === 'application/json' ? JSON.stringify(body) : body) }
   try {
-    if (!allowed(req)) return reply(403, 'Not allowed. Open http://localhost:' + PORT + ' on the studio PC, or set allowedUser in data/config.json to your Tailscale login.', 'text/plain')
     const url = new URL(req.url, 'http://x'), id = url.searchParams.get('id')
+    if (req.method === 'GET' && url.pathname === '/' && !isLocal(req) && keyFits(url.searchParams.get('key'))) { // the key moves from the address into a cookie
+      res.writeHead(302, { location: '/', 'set-cookie': `studio=${LAN_KEY}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' })
+      return res.end()
+    }
+    if (!allowed(req)) return reply(403, 'Not allowed. Open http://localhost:' + PORT + ' on the studio PC. For other devices see GUIDE.md.', 'text/plain')
     if (req.method === 'POST') {
       if (!/^application\/json/.test(req.headers['content-type'] || '')) return reply(415, { error: 'JSON only' })
       let body = ''
@@ -578,7 +590,11 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { reply(e.status || 500, { error: String(e.stderr || e.message) }) }
 })
 server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `${C.name} is already running on port ${PORT}.` : e.message); process.exit(1) })
-server.listen(PORT, '127.0.0.1', () => { console.log(`${C.name}: http://localhost:${PORT}`); save(); tick() })
+server.listen(PORT, LAN_KEY ? '0.0.0.0' : '127.0.0.1', () => {
+  console.log(`${C.name}: http://localhost:${PORT}`)
+  if (LAN_KEY) for (const a of Object.values(os.networkInterfaces()).flat()) if (a.family === 'IPv4' && !a.internal) console.log(`On your network: http://${a.address}:${PORT}/?key=${LAN_KEY}`)
+  save(); tick()
+})
 setInterval(tick, TICK)
 setInterval(() => { for (const c of clients) c.write(': still here\n\n') }, 25000)
 process.on('exit', () => { for (const r of running.values()) kill(r, 'exit') })
