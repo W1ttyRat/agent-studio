@@ -1,0 +1,7 @@
+data/
+work/
+studio.json
+*.log
+.env
+__pycache__/
+node_modules/

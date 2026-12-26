@@ -1,0 +1,6 @@
+{
+  "name": "agent-studio",
+  "description": "Agent Studio for Claude Code",
+  "owner": { "name": "W1ttyRat" },
+  "plugins": [{ "name": "agent-studio", "source": "./", "description": "A local 3D office where you manage Claude agents working on your project." }]
+}
